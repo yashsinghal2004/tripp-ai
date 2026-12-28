@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  moduleFormat = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+model User {
+  id           String   @id @default(cuid())
+  firebaseUid  String   @unique
+  name         String?
+  email        String   @unique
+  photoUrl     String?
+
+  role         Role     @default(USER)
+  tripCoins    Int      @default(150)
+
+  trips        Trip[]
+  transactions TripCoinTransaction[]
+  packages     TravelPackage[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Trip {
+  id          String   @id @default(cuid())
+  title       String
+  origin      String
+  destination String
+
+  startDate   DateTime
+  endDate     DateTime
+
+  travellers  Int      @default(1)
+  budget      Decimal  @db.Decimal(12, 2)
+  currency    String   @default("INR")
+
+  preferences Json?
+  itinerary   Json?
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TripCoinTransaction {
+  id                String              @id @default(cuid())
+
+  amount            Int
+  type              CoinTransactionType
+  description       String
+
+  // Payment details (only for purchased coins)
+  paymentAmount     Int?
+  razorpayOrderId   String?             @unique
+  razorpayPaymentId String?             @unique
+  paymentStatus     PaymentStatus?
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+
+  @@index([userId, createdAt])
+}
+
+
+
+model TravelPackage {
+  id            String      @id @default(cuid())
+  title         String
+  description   String
+  coverImage    String
+
+  origin        String
+  destination   String
+
+  days          Int
+  nights        Int
+
+  minTravellers Int         @default(1)
+  maxTravellers Int
+
+  price         Decimal     @db.Decimal(12, 2)
+  pricingType   PricingType @default(PER_PERSON)
+  currency      String      @default("INR")
+
+  inclusions    String[]
+  exclusions    String[]
+
+  contactName   String
+  contactPhone  String
+
+  isActive      Boolean     @default(true)
+
+  adminId       String
+  admin         User        @relation(fields: [adminId], references: [id])
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([destination, days, isActive])
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum CoinTransactionType {
+  CREDIT
+  DEBIT
+}
+
+enum PricingType {
+  PER_PERSON
+  FIXED_GROUP
+}
+
+
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
