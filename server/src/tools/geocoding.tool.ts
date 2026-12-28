@@ -9,6 +9,44 @@ const words = (value: string): string[] =>
 const nameOf = (item: any): string =>
   item.name ?? item.formatted?.split(",")[0] ?? "";
 
+// Words that describe a spot inside a town, as in "Kasol Market"
+const SPOT_WORDS = new Set([
+  "riverside", "market", "local", "main", "bus", "stand", "station", "stop",
+  "village", "trail", "walk", "cafe",
+]);
+
+// The town named by such a place, or null when there is nothing to strip
+export const townOf = (place: string): string | null => {
+  const all = words(place);
+  const rest = all.filter((word) => !SPOT_WORDS.has(word));
+
+  return rest.length && rest.length < all.length ? rest.join(" ") : null;
+};
+
+const searchGeoapify = async (text: string): Promise<any[]> => {
+  // Search tourist places within India only
+  const params = new URLSearchParams({
+    text,
+    apiKey: process.env.GEOAPIFY_API_KEY!,
+    format: "json",
+    limit: "5",
+    filter: "countrycode:in",
+  });
+
+  const response = await fetch(
+    `https://api.geoapify.com/v1/geocode/search?${params}`,
+    { signal: AbortSignal.timeout(8000) }
+  );
+
+  if (!response.ok) {
+    throw new Error("Geocoding failed");
+  }
+
+  const data = await response.json();
+
+  return data.results.filter((item: any) => item.country_code === "in");
+};
+
 // Fallback for landmarks the geocoder misses: a Wikipedia article whose title
 // contains every word of the place and which lies near the destination
 const searchWikipedia = async (place: string, destination: string) => {
@@ -56,33 +94,11 @@ const searchWikipedia = async (place: string, destination: string) => {
 export const geocodingTool = tool(
   async ({ place, destination }) => {
 
-    // Search tourist places within India only
-    const params = new URLSearchParams({
-      text: `${place}, ${destination}, India`,
-      apiKey: process.env.GEOAPIFY_API_KEY!,
-      format: "json",
-      limit: "5",
-      filter: "countrycode:in",
-    });
-
-    const response = await fetch(
-      `https://api.geoapify.com/v1/geocode/search?${params}`,
-      { signal: AbortSignal.timeout(8000) }
-    );
-
-    if (!response.ok) {
-      throw new Error("Geocoding failed");
-    }
-
-    const data = await response.json();
-
     // Find a reliable matching location
     const wanted = words(place);
     const area = words(destination)[0];
 
-    const inIndia = data.results.filter(
-      (item: any) => item.country_code === "in"
-    );
+    const inIndia = await searchGeoapify(`${place}, ${destination}, India`);
 
     const inArea = (item: any) =>
       words(`${item.formatted ?? ""} ${item.state ?? ""}`).includes(area ?? "");
@@ -116,6 +132,18 @@ export const geocodingTool = tool(
           wanted.every((word) => name.includes(word)) &&
           inArea(item)
         );
+      }) ??
+      // A landmark listed with its words in another order often scores low
+      inIndia.find((item: any) => {
+        const name = words(nameOf(item));
+
+        return (
+          item.result_type === "amenity" &&
+          wanted.length > 2 &&
+          wanted.length === name.length &&
+          wanted.every((word) => name.includes(word)) &&
+          inArea(item)
+        );
       });
 
     // Never return incorrect fallback coordinates
@@ -123,6 +151,20 @@ export const geocodingTool = tool(
       const fallback = await searchWikipedia(place, destination);
 
       if (fallback) return fallback;
+
+      // Last resort for "Kasol Market" and the like: pin the town itself
+      const town = townOf(place);
+
+      if (town && town !== words(destination).join(" ")) {
+        const match = (await searchGeoapify(`${town}, ${destination}, India`)).find(
+          (item: any) =>
+            item.result_type === "city" &&
+            words(nameOf(item)).join(" ") === town &&
+            inArea(item)
+        );
+
+        if (match) return { lat: match.lat, lng: match.lon };
+      }
 
       return {
         lat: null,

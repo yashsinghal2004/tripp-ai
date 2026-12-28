@@ -4,6 +4,12 @@
 
 AI trip planner for India. Give it an origin, destination, dates, budget and interests, and it returns a day-wise itinerary with cost estimates, photos and a map.
 
+## Demo
+
+![Tripp.AI walkthrough: planning a trip from Delhi to Himachal Pradesh](docs/demo/preview.gif)
+
+[Watch the full walkthrough (83 s, MP4)](docs/demo/tripp-ai-demo.mp4): sign in, plan a trip, then itinerary, budget and map. Waiting time is sped up.
+
 ## Screenshots
 
 A generated 5-day trip from Delhi to Himachal Pradesh, shown with a demo account.
@@ -128,7 +134,7 @@ server/prisma/     schema and migrations
 ## Known limitations
 
 - Prices are AI estimates, not live quotes.
-- Some smaller places have no reliable match and are left off the map.
+- Some smaller places have no reliable match and are left off the map; others are pinned at their town.
 - Generation is a single long request; a background job queue would be the next step.
 - If the server stops mid-generation, the reserved coins are not refunded automatically.
 - Activities without a matching Wikipedia photo show the trip's cover image.

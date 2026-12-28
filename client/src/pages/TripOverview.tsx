@@ -257,8 +257,7 @@ export default function TripOverview() {
 
   // Skip missing or invalid coordinates before passing them to Leaflet.
   // Only display valid coordinates within India's bounds
-  const points = activities.filter(
-    (a): a is Activity & {
+  const hasLocation = (a: Activity): a is Activity & {
       lat: number;
       lng: number;
     } =>
@@ -269,10 +268,15 @@ export default function TripOverview() {
       a.lat >= 6.5 &&
       a.lat <= 37.6 &&
       a.lng >= 68 &&
-      a.lng <= 97.5
-  );
+      a.lng <= 97.5;
 
-  // Convert coordinates into Leaflet format
+  const dayPoints = activities.filter(hasLocation);
+
+  // A day with no mapped place shows the whole trip instead of an empty map
+  const noDayPoints = selectedDay > 0 && dayPoints.length === 0;
+  const points = noDayPoints
+    ? trip.itinerary.flatMap((d) => d.activities).filter(hasLocation)
+    : dayPoints;
 
   const line = points.map((p) => [p.lat, p.lng] as [number, number]);
 
@@ -628,6 +632,12 @@ Travel more. Plan less.
             </div>
           </div>
 
+          {noDayPoints && points.length > 0 && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-700">
+              No map locations for Day {selectedDay}, so the whole trip is shown.
+            </p>
+          )}
+
           {/* "relative z-0" keeps the map below the navbar */}
           {/* Interactive travel map */}
           <div className="relative z-0 h-96 overflow-hidden rounded-2xl border border-slate-200 shadow-sm sm:h-[32rem]">
@@ -733,7 +743,7 @@ Travel more. Plan less.
               Location coordinates are unavailable.
             </p>
           )}
-          <p className="text-xs text-slate-500">Map lines connect available locations, not actual road routes.</p>
+          <p className="text-xs text-slate-500">Map lines connect available locations, not actual road routes. Some pins mark the town rather than the exact spot.</p>
         </TabsContent>
 
         {/* ---------- Travel guides ---------- */}
