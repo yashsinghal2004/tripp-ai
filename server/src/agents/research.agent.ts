@@ -18,7 +18,8 @@ export const researchAgent = async (
   const cacheKey = `research:${destination}`;
 
   // 1. Check cached research
-  const cached = await redis.get(cacheKey);
+  // A cache outage must not stop trip generation
+  const cached = await redis.get(cacheKey).catch(() => null);
 
   if (cached) {
     console.log("Research Cache Hit");
@@ -111,7 +112,7 @@ export const researchAgent = async (
     JSON.stringify(finalResearch),
     "EX",
     86400
-  );
+  ).catch(() => console.warn("Research cache unavailable"));
 
   console.log("Research completed successfully");
 
@@ -131,7 +132,7 @@ export const researchAgent = async (
        Data         |
                Remove Duplicates
                     |
-                 Groq LLM
+                 Gemini LLM
                     |
                Add Source Links
                     |

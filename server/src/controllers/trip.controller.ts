@@ -9,6 +9,7 @@ import {
   deleteUserTrip,
   getMatchingPackages,
 } from "../services/trip.service.js";
+import { InsufficientCoinsError } from "../services/coin.service.js";
 
 
 
@@ -63,6 +64,13 @@ export const createTrip = async (
     });
 
   } catch (error) {
+
+    if (error instanceof InsufficientCoinsError) {
+      return res.status(402).json({
+        success: false,
+        message: error.message,
+      });
+    }
 
     console.error("Trip generation failed:", error);
 

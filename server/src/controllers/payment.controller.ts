@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { razorpay } from "../config/razorpay.js";
 import { prisma } from "../config/prisma.js";
-import crypto from "node:crypto";
+import { creditOrder, isValidSignature } from "../services/payment.service.js";
 
 // Coin packages
 const COIN_PACKAGES = [
@@ -131,21 +131,13 @@ export const verifyPayment = async (
       });
     }
 
-    // Generate expected signature
-    const expectedSignature = crypto
-      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET!)
-      .update(
-        `${transaction.razorpayOrderId}|${razorpay_payment_id}`
+    if (
+      !isValidSignature(
+        `${transaction.razorpayOrderId}|${razorpay_payment_id}`,
+        razorpay_signature,
+        process.env.RAZORPAY_KEY_SECRET!
       )
-      .digest("hex");
-
-    // Verify signature securely
-    const isValidSignature = crypto.timingSafeEqual(
-      Buffer.from(expectedSignature, "hex"),
-      Buffer.from(razorpay_signature, "hex")
-    );
-
-    if (!isValidSignature) {
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid payment signature",
@@ -177,66 +169,12 @@ export const verifyPayment = async (
       });
     }
 
-    // Update payment status and credit coins together
-    const user = await prisma.$transaction(async (tx) => {
+    // Credits once, even if the webhook got there first
+    await creditOrder(transaction.razorpayOrderId, razorpay_payment_id);
 
-      // Mark transaction as successful
-      const updated = await tx.tripCoinTransaction.updateMany({
-        where: {
-          id: transaction.id,
-          paymentStatus: "PENDING",
-        },
-        data: {
-          razorpayPaymentId: razorpay_payment_id,
-          paymentStatus: "SUCCESS",
-          description: `Purchased ${transaction.amount} Trip Coins`,
-        },
-      });
-
-      // Credit coins only once
-      if (updated.count === 1) {
-        return await tx.user.update({
-          where: {
-            id: userId,
-          },
-          data: {
-            tripCoins: {
-              increment: transaction.amount,
-            },
-          },
-          select: {
-            tripCoins: true,
-          },
-        });
-      }
-
-      // Check if payment was already processed
-      const existing = await tx.tripCoinTransaction.findUniqueOrThrow({
-        where: {
-          id: transaction.id,
-        },
-      });
-
-      if (
-        existing.paymentStatus !== "SUCCESS" ||
-        existing.razorpayPaymentId !== razorpay_payment_id
-      ) {
-        throw new Error("Payment cannot be processed");
-      }
-
-      // Return existing balance without crediting again
-      return await tx.user.findUniqueOrThrow({
-        where: {
-          id: userId,
-        },
-        select: {
-          tripCoins: true,
-        },
-      });
-
-    }, {
-      maxWait: 15000,
-      timeout: 20000,
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { tripCoins: true },
     });
 
     return res.status(200).json({

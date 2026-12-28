@@ -1,4 +1,5 @@
 import { llm } from "../config/llm.js";
+import { accommodationPerNight } from "../services/budget.math.js";
 
 import {
   budgetSchema,
@@ -81,8 +82,9 @@ export const budgetAgent = async (
         - Generate costs for exactly ${itineraryData.days} days.
         - Consider the total number of travellers.
         - Include round-trip transportation.
-        - Include accommodation for exactly ${itineraryData.nights} nights.
-        - Do not charge an additional hotel night on departure day.
+        - Set nightlyRoomRate to a realistic price of ONE double room
+          for ONE night, matching the travel style and research prices.
+        - Always set every "accommodation" value to 0. It is added later.
         - Prefer affordable options within the user's budget.
         - Minimize unnecessary shopping and expenses.
         - Use research prices as references.
@@ -95,9 +97,6 @@ export const budgetAgent = async (
 
         - Calculate the complete estimated expense
           associated with each activity.
-
-        - Hotel check-in should include accommodation
-          costs when applicable.
 
         - Cafe, restaurant, breakfast, lunch and dinner
           activities should include estimated food costs.
@@ -123,9 +122,6 @@ export const budgetAgent = async (
 
         - Never count the same expense twice.
 
-        - Accommodation costs must be allocated only once
-          for each required night.
-
         - otherExpenses should contain only expenses
           not already assigned to an activity.
 
@@ -143,6 +139,7 @@ export const budgetAgent = async (
         JSON FORMAT:
 
         {
+          "nightlyRoomRate": 2500,
           "dailyCosts": [
             {
               "day": 1,
@@ -159,7 +156,7 @@ export const budgetAgent = async (
                   "activityNumber": 1,
                   "expenses": {
                     "transportation": 0,
-                    "accommodation": 2500,
+                    "accommodation": 0,
                     "food": 0,
                     "activities": 0,
                     "shopping": 0,
@@ -225,6 +222,12 @@ export const budgetAgent = async (
     throw new Error("Duplicate budget days");
   }
 
+  const perNight = accommodationPerNight(
+    budget.nightlyRoomRate,
+    input.travellers,
+    input.style
+  );
+
   // 6. Initialize overall expense categories
   const totals: Expenses = {
     transportation: 0,
@@ -257,7 +260,15 @@ export const budgetAgent = async (
       throw new Error(`Budget missing for day ${day.day}`);
     }
 
-    const { otherExpenses, activityCosts } = dailyCost;
+    // Accommodation is charged once per night, never on the departure day
+    const otherExpenses = {
+      ...dailyCost.otherExpenses,
+      accommodation: day.day <= itineraryData.nights ? perNight : 0,
+    };
+    const activityCosts = dailyCost.activityCosts.map((activity) => ({
+      ...activity,
+      expenses: { ...activity.expenses, accommodation: 0 },
+    }));
 
     // Validate activity count
     if (activityCosts.length !== day.activities.length) {

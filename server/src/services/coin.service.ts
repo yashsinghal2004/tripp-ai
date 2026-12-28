@@ -10,19 +10,27 @@ export class InsufficientCoinsError extends Error {
     }
 }
 
-// Check user balance before AI generation
-export const checkTripCoins = async (userId: string) => {
+// Take the coins before the AI pipeline runs. The balance check and the
+// deduction are one statement, so parallel requests cannot spend the same coins.
+export const reserveTripCoins = async (userId: string) => {
 
-    const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { tripCoins: true }
+    const deduction = await prisma.user.updateMany({
+        where: { id: userId, tripCoins: { gte: TRIP_COST } },
+        data: { tripCoins: { decrement: TRIP_COST } }
     });
 
-    if (!user || user.tripCoins < TRIP_COST) {
+    if (deduction.count === 0) {
         throw new InsufficientCoinsError();
     }
+};
 
-    return user.tripCoins;
+// Give reserved coins back when generation fails
+export const refundTripCoins = async (userId: string) => {
+
+    await prisma.user.update({
+        where: { id: userId },
+        data: { tripCoins: { increment: TRIP_COST } }
+    });
 };
 
 // Get user's transaction history

@@ -19,6 +19,7 @@ import type {
   TravelPackage,
 } from "@/types/trip";
 
+import PhotoCredits from "@/components/PhotoCredits";
 import PageLayout from "@/components/PageLayout";
 import Img from "@/components/img";
 import { Button } from "@/components/ui/button";
@@ -787,6 +788,11 @@ Travel more. Plan less.
           <p className="mt-3 text-xs text-slate-500">Packages are recommendations, not confirmed bookings. Excluded services may cost extra.</p>
         </TabsContent>
       </Tabs>
+
+      <PhotoCredits
+        urls={[trip.coverImage, ...trip.itinerary.flatMap((d) => d.activities.map((a) => a.imageUrl))]
+          .filter((url): url is string => Boolean(url))}
+      />
 
       {/* package details popup */}
       <Dialog open={openPackage !== null} onOpenChange={() => setOpenPackage(null)}>

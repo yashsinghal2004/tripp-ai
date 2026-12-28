@@ -13,8 +13,14 @@ import helmet from "helmet";
 import { apiLimiter } from "./middleware/rateLimit.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { csrfProtection } from "./middleware/csrfProtection.js";
+import { razorpayWebhook } from "./controllers/webhook.controller.js";
 
 const app = express();
+
+// Behind a reverse proxy, set TRUST_PROXY=1 so rate limits see the real client IP
+if (process.env.TRUST_PROXY) {
+  app.set("trust proxy", Number(process.env.TRUST_PROXY));
+}
 
 // Security Middleware
 app.use(helmet());
@@ -25,6 +31,13 @@ app.use(
     origin: process.env.CLIENT_URL || "http://localhost:5173",
     credentials: true,
   })
+);
+
+// Server-to-server call from Razorpay: no browser origin, raw body for the signature
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  razorpayWebhook
 );
 
 // Global API Rate Limiter

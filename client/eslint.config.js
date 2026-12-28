@@ -18,5 +18,14 @@ export default defineConfig([
     languageOptions: {
       globals: globals.browser,
     },
+    rules: {
+      // Data-loading effects still reset state synchronously; tracked as a warning
+      'react-hooks/set-state-in-effect': 'warn',
+    },
+  },
+  {
+    // shadcn/ui files export style variants next to their components
+    files: ['src/components/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])

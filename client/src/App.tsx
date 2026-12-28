@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -10,18 +11,20 @@ import { useDispatch, useSelector } from "react-redux";
 
 import api from "./lib/axios";
 import type { RootState, AppDispatch } from "./redux/store";
-import Admin from "./pages/Admin";
 import AdminRoute from "./components/AdminRoute";
-import Login from "./pages/Login";
-import Home from "./pages/Home";
-import PlanTrip from "./pages/PlanTrip";
-import TripOverview from "./pages/TripOverview";
-import MyTrips from "./pages/MyTrips";
-import NotFound from "./pages/NotFound";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import LoadingScreen from "./components/LoadingScreen";
 import { setUser } from "./redux/authSlice";
+
+// Each page is downloaded only when first visited
+const Admin = lazy(() => import("./pages/Admin"));
+const Login = lazy(() => import("./pages/Login"));
+const Home = lazy(() => import("./pages/Home"));
+const PlanTrip = lazy(() => import("./pages/PlanTrip"));
+const TripOverview = lazy(() => import("./pages/TripOverview"));
+const MyTrips = lazy(() => import("./pages/MyTrips"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 function AppRoutes() {
   const dispatch = useDispatch<AppDispatch>();
@@ -47,6 +50,7 @@ function AppRoutes() {
   }
 
   return (
+    <Suspense fallback={<LoadingScreen />}>
     <Routes>
       {/* Public Route */}
       <Route
@@ -86,6 +90,7 @@ function AppRoutes() {
       {/* 404 */}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }
 

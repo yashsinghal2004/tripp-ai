@@ -48,6 +48,13 @@ const interestList: { name: string; icon: LucideIcon }[] = [
   { name: "Nightlife", icon: Moon },
 ];
 
+// Local calendar date, a number of days from today, as YYYY-MM-DD
+const dateFromToday = (offset: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+
 // Small helper so every form section looks the same
 function Section({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
@@ -72,8 +79,8 @@ const tripCoins = user?.tripCoins ?? 0;
   const [form, setForm] = useState({
     origin: "Delhi",
     destination: "Goa",
-    startDate: "2026-12-20",
-    endDate: "2026-12-24",
+    startDate: dateFromToday(14),
+    endDate: dateFromToday(18),
     travellers: 4,
     budget: 40000,
     style: "Comfortable",
@@ -106,6 +113,10 @@ const tripCoins = user?.tripCoins ?? 0;
 
   if (isNaN(nights) || nights < 0) {
     return setError("End date cannot be before start date.");
+  }
+
+  if (form.startDate < dateFromToday(0)) {
+    return setError("Start date cannot be in the past.");
   }
 
   if (days > 10) {
@@ -206,11 +217,11 @@ navigate(`/trip/${response.data.trip.id}`);
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="start">Start date</Label>
-                <Input id="start" type="date" className="bg-white/70" value={form.startDate} onChange={(e) => update("startDate", e.target.value)} />
+                <Input id="start" type="date" min={dateFromToday(0)} className="bg-white/70" value={form.startDate} onChange={(e) => update("startDate", e.target.value)} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="end">End date</Label>
-                <Input id="end" type="date" className="bg-white/70" value={form.endDate} onChange={(e) => update("endDate", e.target.value)} />
+                <Input id="end" type="date" min={form.startDate} className="bg-white/70" value={form.endDate} onChange={(e) => update("endDate", e.target.value)} />
               </div>
               <div className="flex flex-col justify-center rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-2 text-sm text-blue-700">
                 <span className="text-xs">Duration</span>
@@ -330,7 +341,7 @@ navigate(`/trip/${response.data.trip.id}`);
           <Button onClick={handleGenerate} className="h-12 w-full gap-2 rounded-xl bg-blue-600 text-base text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700">
             <Sparkles className="h-4 w-4" /> Generate My Trip
           </Button>
-          <p className="text-center text-xs text-slate-500">Takes about 60-120 seconds.</p>
+          <p className="text-center text-xs text-slate-500">Usually takes under a minute.</p>
         </aside>
       </div>
     </PageLayout>

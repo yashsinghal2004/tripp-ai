@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Image as ImageIcon } from "lucide-react";
 
 export default function Img({
@@ -8,11 +8,9 @@ export default function Img({
   src: string;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
+  // Remember which URL failed, so a new src gets a fresh attempt
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
 
   if (!src || failed) {
     return (
@@ -29,7 +27,7 @@ export default function Img({
       src={src}
       alt=""
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className={`object-cover ${className}`}
     />
   );

@@ -2,6 +2,57 @@ import "dotenv/config";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 
+const words = (value: string): string[] =>
+  value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+// Geoapify leaves "name" empty for some landmarks; the address then starts with it
+const nameOf = (item: any): string =>
+  item.name ?? item.formatted?.split(",")[0] ?? "";
+
+// Fallback for landmarks the geocoder misses: a Wikipedia article whose title
+// contains every word of the place and which lies near the destination
+const searchWikipedia = async (place: string, destination: string) => {
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    generator: "search",
+    gsrsearch: `${place} ${destination}`,
+    gsrlimit: "5",
+    prop: "coordinates|extracts",
+    exintro: "1",
+    explaintext: "1",
+    exlimit: "5",
+  });
+
+  const response = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, {
+    headers: {
+      "User-Agent": process.env.WIKIMEDIA_USER_AGENT || "TrippAI-bot/1.0",
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!response.ok) return null;
+
+  const data = await response.json();
+  const wanted = words(place);
+  const area = words(destination)[0] ?? "";
+
+  const page: any = Object.values(data.query?.pages ?? {}).find((item: any) => {
+    const title = words(item.title);
+
+    return (
+      wanted.length > 1 &&
+      item.coordinates?.length &&
+      wanted.every((word) => title.includes(word)) &&
+      words(item.extract ?? "").includes(area)
+    );
+  });
+
+  return page
+    ? { lat: page.coordinates[0].lat, lng: page.coordinates[0].lon }
+    : null;
+};
+
 export const geocodingTool = tool(
   async ({ place, destination }) => {
 
@@ -15,7 +66,8 @@ export const geocodingTool = tool(
     });
 
     const response = await fetch(
-      `https://api.geoapify.com/v1/geocode/search?${params}`
+      `https://api.geoapify.com/v1/geocode/search?${params}`,
+      { signal: AbortSignal.timeout(8000) }
     );
 
     if (!response.ok) {
@@ -25,28 +77,34 @@ export const geocodingTool = tool(
     const data = await response.json();
 
     // Find a reliable matching location
-    const words = (value: string): string[] =>
-      value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-
     const wanted = words(place);
     const area = words(destination)[0];
 
-    const reliable = data.results.filter(
-      (item: any) =>
-        item.country_code === "in" &&
-        item.rank?.confidence >= 0.5 &&
-        item.result_type !== "city"
+    const inIndia = data.results.filter(
+      (item: any) => item.country_code === "in"
     );
 
-    // Exact name first. Otherwise the name must contain every word
-    // of the place, and the address must be in the destination.
+    const inArea = (item: any) =>
+      words(`${item.formatted ?? ""} ${item.state ?? ""}`).includes(area ?? "");
+
+    const reliable = inIndia.filter(
+      (item: any) =>
+        item.rank?.confidence >= 0.5 && item.result_type !== "city"
+    );
+
+    // Exact name first: trusted when confidence is high or it lies in the
+    // destination. A town counts only if it is not the destination itself.
+    // Otherwise the name must contain every word of the place.
     const location =
-      reliable.find(
+      inIndia.find(
         (item: any) =>
-          item.name?.toLowerCase().trim() === place.toLowerCase().trim()
+          nameOf(item).toLowerCase().trim() === place.toLowerCase().trim() &&
+          (item.result_type === "city"
+            ? inArea(item) && words(place).join() !== words(destination).join()
+            : item.rank?.confidence >= 0.5 || inArea(item))
       ) ??
       reliable.find((item: any) => {
-        const name = words(item.name ?? "");
+        const name = words(nameOf(item));
 
         return (
           wanted.length > 1 &&
@@ -56,12 +114,16 @@ export const geocodingTool = tool(
             !wanted.includes(word)
           ) &&
           wanted.every((word) => name.includes(word)) &&
-          words(item.formatted ?? "").includes(area ?? "")
+          inArea(item)
         );
       });
 
     // Never return incorrect fallback coordinates
     if (!location) {
+      const fallback = await searchWikipedia(place, destination);
+
+      if (fallback) return fallback;
+
       return {
         lat: null,
         lng: null,

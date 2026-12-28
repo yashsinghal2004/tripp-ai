@@ -45,6 +45,8 @@ export const itineraryAgent = async (
           - Follow the budget, interests and travel style.
           - Consider the number of travellers.
           - Include arrival and departure travel.
+          - For Budget and Comfortable styles, travel between cities by bus,
+            train or flight, not a private car, unless the notes ask for one.
           - Group nearby attractions together.
           - Avoid repeating attractions.
           - Include meals and rest breaks.
@@ -109,7 +111,7 @@ export const itineraryAgent = async (
                     |
             Calculate Duration
                     |
-                 Groq LLM
+                 Gemini LLM
                     |
            Generate Daily Plans
                     |

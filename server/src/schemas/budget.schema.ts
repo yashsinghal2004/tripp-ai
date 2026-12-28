@@ -19,6 +19,9 @@ const activityCostSchema = z.object({
 
 // Validate LLM-generated budget
 export const budgetSchema = z.object({
+  // Typical price of one double room for one night
+  nightlyRoomRate: z.number().nonnegative(),
+
   dailyCosts: z.array(
     z.object({
       day: z.number().int().positive(),

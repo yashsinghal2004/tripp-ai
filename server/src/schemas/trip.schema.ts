@@ -14,6 +14,13 @@ export const tripInputSchema = z.object({
   interests: z.array(z.string().max(30)).max(10),
   notes: z.string().max(500).optional(),
 }).refine(
+  // One day of slack so users in any timezone can pick "today"
+  (data) => Date.parse(data.startDate) >= Date.now() - 2 * 86400000,
+  {
+    message: "Start date cannot be in the past",
+    path: ["startDate"],
+  }
+).refine(
   (data) => data.endDate >= data.startDate,
   {
     message: "End date must be on or after start date",

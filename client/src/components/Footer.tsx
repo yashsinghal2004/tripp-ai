@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { FaYoutube, FaInstagram } from "react-icons/fa";
-import { Mail } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
 import { APP_NAME } from "@/lib/helpers";
 import logo from "../assets/icon.png";
 
@@ -19,11 +18,15 @@ export default function Footer() {
           <button onClick={() => navigate("/trips")} className="hover:text-slate-900">My trips</button>
           <button onClick={() => navigate("/home")} className="hover:text-slate-900">Home</button>
         </div>
-        <div className="flex items-center gap-4 text-lg">
-          <a href="#" aria-label="YouTube" className="hover:text-blue-600"><FaYoutube /></a>
-          <a href="#" aria-label="Email" className="hover:text-blue-600"><Mail className="h-[18px] w-[18px]" /></a>
-          <a href="#" aria-label="Instagram" className="hover:text-blue-600"><FaInstagram /></a>
-        </div>
+        <a
+          href="https://github.com/yashsinghal2004/tripp-ai"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Source code on GitHub"
+          className="text-lg hover:text-blue-600"
+        >
+          <FaGithub />
+        </a>
       </div>
     </footer>
   );

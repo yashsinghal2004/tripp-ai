@@ -231,7 +231,7 @@ export default function Home() {
 
                         <p className="mx-auto mt-5 max-w-lg text-base text-slate-600 sm:text-lg lg:mx-0">
                             Give us your dates, budget and what you enjoy. {APP_NAME} puts together a day-by-day
-                            plan that you can change however you like.
+                            plan with estimated costs.
                         </p>
 
                         <div className="mt-7 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
@@ -254,7 +254,7 @@ export default function Home() {
                             {[
                                 ["Day-wise", "itineraries"],
                                 ["Budget", "aware"],
-                                ["Edit", "anything"],
+                                ["Saved", "trips"],
                             ].map(([a, b]) => (
                                 <div key={a}>
                                     <dt className="text-lg font-bold text-slate-900 sm:text-xl">{a}</dt>

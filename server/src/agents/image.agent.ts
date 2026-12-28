@@ -7,8 +7,8 @@ import type { TripInput } from "../schemas/trip.schema.js";
 import type { BudgetData } from "../schemas/budget.schema.js";
 
 
-// Maximum individual tourist place searches
-const MAX_IMAGES = 5;
+// Wikimedia lookups run in small batches to stay polite
+const BATCH_SIZE = 4;
 
 // Normalize place names
 const normalize = (value: string) =>
@@ -25,6 +25,8 @@ const isValidImage = (value: unknown): value is string =>
   /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(value) &&
   !/\.svg|map|flag|locator/i.test(value.split("?")[0]!);
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // Wikimedia asks API clients to identify themselves
 const USER_AGENT = process.env.WIKIMEDIA_USER_AGENT || "TrippAI-bot/1.0";
 
@@ -33,12 +35,15 @@ const USER_AGENT = process.env.WIKIMEDIA_USER_AGENT || "TrippAI-bot/1.0";
 const genericWords = new Set([
   "the", "and", "beach", "fort", "falls", "waterfall", "temple", "church",
   "museum", "palace", "lake", "market", "garden", "cave", "island",
-  "national", "park", "visit",
+  "national", "park", "visit", "monastery", "gurudwara", "sahib",
+  "valley", "village", "road", "mall", "town", "center", "view",
 ]);
 
+const allWords = (value: string): string[] =>
+  value.toLowerCase().match(/[a-z]{3,}/g) ?? [];
+
 const keywords = (value: string): string[] =>
-  (value.toLowerCase().match(/[a-z]{3,}/g) ?? [])
-    .filter((word) => !genericWords.has(word));
+  allWords(value).filter((word) => !genericWords.has(word));
 
 // Find a freely licensed photo on Wikipedia
 const searchWikimedia = async (
@@ -58,13 +63,20 @@ const searchWikimedia = async (
     pilicense: "free",
   });
 
-  const response = await fetch(
-    `https://en.wikipedia.org/w/api.php?${params}`,
-    {
+  const request = () =>
+    fetch(`https://en.wikipedia.org/w/api.php?${params}`, {
       headers: { "User-Agent": USER_AGENT },
       signal: AbortSignal.timeout(8000),
-    }
-  );
+    });
+
+  let response = await request();
+
+  // Rate limited: wait as asked (within reason) and try once more
+  if (response.status === 429) {
+    const seconds = Number(response.headers.get("retry-after")) || 2;
+    await pause(Math.min(seconds, 5) * 1000);
+    response = await request();
+  }
 
   if (!response.ok) {
     throw new Error(`Wikimedia search failed: ${response.status}`);
@@ -81,14 +93,26 @@ const searchWikimedia = async (
   };
 
   const wanted = keywords(place);
+  const placeWords = allWords(place);
+
+  // Page title plus file name, which helps when spellings differ (Jakhoo / Jakhu)
+  const label = (page: { title: string; thumbnail?: { source: string } }) =>
+    `${page.title} ${page.thumbnail?.source.split("?")[0]!.split("/").pop() ?? ""}`;
+
+  // How many words of the place name a result shares
+  const score = (page: Parameters<typeof label>[0]) => {
+    const found = new Set(allWords(label(page)));
+    return placeWords.filter((word) => found.has(word)).length;
+  };
 
   const match = Object.values(data.query?.pages ?? {})
-    .sort((a, b) => a.index - b.index)
-    .find((page) =>
+    .filter((page) =>
       isValidImage(page.thumbnail?.source) &&
       !/\b(hotel|resort|station|film)\b/i.test(page.title) &&
-      keywords(page.title).some((word) => wanted.includes(word))
-    );
+      // A shared generic word like "monastery" is not enough on its own
+      keywords(label(page)).some((word) => wanted.includes(word))
+    )
+    .sort((a, b) => score(b) - score(a) || a.index - b.index)[0];
 
   return match?.thumbnail?.source ?? "";
 };
@@ -99,14 +123,9 @@ const isTouristPlace = (place: string) => {
   const name = normalize(place).replace(/-/g, " ");
 
   return !!name &&
-    !/\b(hotel|guesthouse|hostel|homestay|restaurant|cafe|shacks?|eatery|airport|flight|taxi|breakfast|lunch|dinner|check in|check out|railway station|bus stand|lobby|reception)\b/i.test(name) &&
+    !/\b(hotel|guesthouse|hostel|homestay|restaurant|cafe|cafeteria|dhaba|shacks?|eatery|airport|flight|taxi|departure|board|breakfast|lunch|dinner|check in|check out|railway station|bus stand|lobby|reception)\b/i.test(name) &&
     !/^local\b/i.test(name);
 };
-
-// Give recognizable attractions higher priority
-const priority = (place: string) =>
-  /\b(beach|fort|waterfalls?|temple|church|cathedral|basilica|museum|sanctuary|palace|lake|mountain|monument|national park|market|garden|viewpoint|cave|island|zoo|wildlife)\b/i
-    .test(normalize(place).replace(/-/g, " ")) ? 2 : 1;
 
 // Fetch and cache an image
 const getImage = async (
@@ -169,42 +188,30 @@ export const imageAgent = async (
         isTouristPlace(place) &&
         normalize(place) !== normalize(input.destination)
       )
-      .sort((a, b) => priority(b) - priority(a))
   );
 
-  // 3. Select one unique attraction from each day
-  const selected = new Map<string, string>();
+  // 3. Look up every unique attraction
+  const selected = new Map(
+    dailyPlaces.flat().map((place) => [normalize(place), place])
+  );
 
-  for (const places of dailyPlaces) {
-
-    if (selected.size >= MAX_IMAGES) break;
-
-    const place = places.find(
-      (item) => !selected.has(normalize(item))
-    );
-
-    if (place) selected.set(normalize(place), place);
-  }
-
-  // Fill remaining image slots
-  for (const place of dailyPlaces.flat()) {
-
-    if (selected.size >= MAX_IMAGES) break;
-
-    selected.set(normalize(place), place);
-  }
-
-  // 4. Fetch selected tourist place images
+  // 4. Fetch tourist place images
   const images = new Map<string, string>();
+  const entries = [...selected];
 
-  await Promise.all(
-    [...selected].map(async ([key, place]) => {
+  for (let i = 0; i < entries.length; i += BATCH_SIZE) {
 
-      const image = await getImage(place, input.destination);
+    if (i > 0) await pause(500);
 
-      if (image) images.set(key, image);
-    })
-  );
+    await Promise.all(
+      entries.slice(i, i + BATCH_SIZE).map(async ([key, place]) => {
+
+        const image = await getImage(place, input.destination);
+
+        if (image) images.set(key, image);
+      })
+    );
+  }
 
   // 5. Fallback if cover image is unavailable
   coverImage ||= images.values().next().value ?? "";
@@ -236,7 +243,7 @@ export const imageAgent = async (
                     |
            Extract Tourist Places
                     |
-           Select 5 Unique Places
+           Unique Attractions
                     |
                Redis Cache
                /         \
