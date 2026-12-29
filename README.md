@@ -36,6 +36,12 @@ A generated 5-day trip from Delhi to Himachal Pradesh, shown with a demo account
 - Google sign-in, saved trips, and a coin balance with Razorpay top-ups
 - Admin dashboard for users, payments and travel packages matched to trips
 
+## Architecture
+
+[![System architecture: browser, Express API, LangGraph trip pipeline, PostgreSQL, Redis and external services](docs/architecture.svg)](docs/architecture.svg)
+
+<sub>Select the diagram to open it at full size.</sub>
+
 ## How a trip is generated
 
 A [LangGraph](https://langchain-ai.github.io/langgraphjs/) pipeline runs five steps over shared, typed state:
