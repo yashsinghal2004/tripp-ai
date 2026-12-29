@@ -38,9 +38,39 @@ A generated 5-day trip from Delhi to Himachal Pradesh, shown with a demo account
 
 ## Architecture
 
-[![System architecture: browser, Express API, LangGraph trip pipeline, PostgreSQL, Redis and external services](docs/architecture.svg)](docs/architecture.svg)
+```mermaid
+flowchart TB
+    U([Browser<br/>React 19 SPA]) -- HTTPS + HttpOnly cookie --> MW[Express 5 API<br/>Helmet · CORS · rate limit · CSRF]
 
-<sub>Select the diagram to open it at full size.</sub>
+    MW --> AUTH[Auth<br/>Firebase]
+    MW --> PAY[Payments<br/>Razorpay + HMAC]
+    MW --> ADM[Admin<br/>Cloudinary]
+    MW --> TRIP[Trips<br/>session required]
+
+    TRIP -- generate --> C{Reserve<br/>50 coins}
+    C -- not enough --> X[402 response]
+
+    subgraph GEN[LangGraph pipeline]
+        R[1. Research<br/>Tavily + Gemini] --> I[2. Itinerary<br/>Gemini]
+        I --> B[3. Budget<br/>Gemini + code]
+        B --> IM[4. Images<br/>Wikipedia]
+        IM --> M[5. Map<br/>Geoapify + Wikipedia]
+    end
+
+    C -- reserved --> R
+    GEN -. any failure .-> F[Refund coins]
+    M --> S[Save trip + coin debit<br/>one transaction]
+
+    S --> PG[(PostgreSQL)]
+    AUTH --> PG
+    PAY --> PG
+    ADM --> PG
+    R <-. cache .-> RD[(Redis)]
+    IM <-. cache .-> RD
+    M <-. cache .-> RD
+```
+
+A failure in the pipeline or while saving refunds the reserved coins. The Razorpay webhook skips the rate limit and CSRF check and is verified by its signature.
 
 ## How a trip is generated
 
